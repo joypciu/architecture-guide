@@ -3,15 +3,18 @@
 from __future__ import annotations
 
 import atexit
+import array
 import base64
 import json
 import mimetypes
+import re
 import socket
 import subprocess
 import tempfile
 import time
 import urllib.error
 import urllib.request
+import wave
 from pathlib import Path
 
 from bot.agent import (
@@ -131,14 +134,14 @@ def read_image_text(image: Path):
     body = json.dumps(
         {
             "temperature": 0,
-            "max_tokens": 64,
+            "max_tokens": 96,
             "messages": [
                 {
                     "role": "user",
                     "content": [
                         {
                             "type": "text",
-                            "text": "Extract the text in this image. Reply with the text only.",
+                            "text": "Read every word in order. Keep line breaks. Reply with the text only.",
                         },
                         {
                             "type": "image_url",
@@ -198,29 +201,93 @@ def whisper_engine():
     return _WHISPER
 
 
+def trim_wav(wav_path: Path):
+    """Drop leading and trailing silence so Whisper does not invent words."""
+    try:
+        with wave.open(str(wav_path), "rb") as src:
+            channels = src.getnchannels()
+            width = src.getsampwidth()
+            rate = src.getframerate()
+            frames = src.readframes(src.getnframes())
+    except (wave.Error, EOFError):
+        return wav_path
+    if width != 2 or rate <= 0:
+        return wav_path
+    samples = array.array("h")
+    samples.frombytes(frames)
+    if channels > 1:
+        mixed = array.array("h")
+        for index in range(0, len(samples), channels):
+            mixed.append(sum(samples[index : index + channels]) // channels)
+        samples = mixed
+    start = 0
+    end = len(samples)
+    for index, sample in enumerate(samples):
+        if abs(sample) > 400:
+            start = index
+            break
+    for index in range(len(samples) - 1, -1, -1):
+        if abs(samples[index]) > 400:
+            end = index + 1
+            break
+    pad = int(rate * 0.08)
+    start = max(0, start - pad)
+    end = min(len(samples), end + pad)
+    if end - start < rate // 5:
+        return wav_path
+    trimmed = samples[start:end]
+    out = wav_path.with_name(wav_path.stem + "-trim.wav")
+    with wave.open(str(out), "wb") as dst:
+        dst.setnchannels(1)
+        dst.setsampwidth(2)
+        dst.setframerate(rate)
+        dst.writeframes(trimmed.tobytes())
+    return out
+
+
+def clean_transcript(text):
+    text = " ".join(str(text).split())
+    parts = [part.strip(" ,") for part in re.split(r"(?<=[.!?])\s+", text) if part.strip()]
+    if len(parts) >= 2 and len({part.lower() for part in parts}) == 1:
+        return parts[0]
+    return text
+
+
 def transcribe_wav(wav_path: Path):
-    """Turn a 16 kHz wav into text. The Whisper model stays loaded."""
+    """Turn a wav into text. Silence is trimmed first. The model stays loaded."""
     engine = whisper_engine()
-    boundary = "----guideboundary"
-    audio = wav_path.read_bytes()
-    chunk = (
-        f"--{boundary}\r\n"
-        f'Content-Disposition: form-data; name="file"; filename="{wav_path.name}"\r\n'
-        "Content-Type: audio/wav\r\n\r\n"
-    ).encode() + audio + f"\r\n--{boundary}--\r\n".encode()
-    request = urllib.request.Request(
-        engine.base + "/inference",
-        data=chunk,
-        headers={"content-type": f"multipart/form-data; boundary={boundary}"},
-    )
-    with urllib.request.urlopen(request, timeout=120) as resp:
-        raw = resp.read()
+    trimmed = trim_wav(wav_path)
+    try:
+        audio = trimmed.read_bytes()
+        boundary = "----guideboundary"
+        chunk = (
+            (
+                f"--{boundary}\r\n"
+                'Content-Disposition: form-data; name="temperature"\r\n\r\n'
+                "0\r\n"
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="file"; filename="{trimmed.name}"\r\n'
+                "Content-Type: audio/wav\r\n\r\n"
+            ).encode()
+            + audio
+            + f"\r\n--{boundary}--\r\n".encode()
+        )
+        request = urllib.request.Request(
+            engine.base + "/inference",
+            data=chunk,
+            headers={"content-type": f"multipart/form-data; boundary={boundary}"},
+        )
+        with urllib.request.urlopen(request, timeout=120) as resp:
+            raw = resp.read()
+    finally:
+        if trimmed != wav_path:
+            trimmed.unlink(missing_ok=True)
     try:
         payload = json.loads(raw)
     except json.JSONDecodeError:
-        return raw.decode("utf-8", errors="replace").strip()
+        return clean_transcript(raw.decode("utf-8", errors="replace"))
     text = payload.get("text") or payload.get("result") or ""
-    return str(text).strip()
+    return clean_transcript(text)
 
 
 def write_wav(audio: bytes, suffix=".wav"):

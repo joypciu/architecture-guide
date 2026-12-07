@@ -377,15 +377,26 @@ $("image-file").addEventListener("change", () => {
 
 async function shrink(file) {
   const bitmap = await createImageBitmap(file);
-  const maxEdge = 768;
+  const maxEdge = 1024;
   const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
   const width = Math.max(1, Math.round(bitmap.width * scale));
   const height = Math.max(1, Math.round(bitmap.height * scale));
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
-  canvas.getContext("2d").drawImage(bitmap, 0, 0, width, height);
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, width, height);
+  context.drawImage(bitmap, 0, 0, width, height);
+  const pixels = context.getImageData(0, 0, width, height);
+  const data = pixels.data;
+  for (let i = 0; i < data.length; i += 4) {
+    const gray = (data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11) | 0;
+    const stretched = gray < 140 ? 0 : 255;
+    data[i] = data[i + 1] = data[i + 2] = stretched;
+  }
+  context.putImageData(pixels, 0, 0);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
   return blob || file;
 }
 
@@ -402,7 +413,7 @@ async function readImage(file) {
     const smaller = await shrink(file);
     const response = await fetch("/api/ocr", {
       method: "POST",
-      headers: { "content-type": "image/jpeg" },
+      headers: { "content-type": "image/png" },
       body: smaller,
     });
     const payload = await response.json();
