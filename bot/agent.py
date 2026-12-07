@@ -39,6 +39,8 @@ SPEECH_VOICE = SPEECH_DIR / "gguf" / "voices" / "English" / "Wyatt_en-American_M
 
 WHISPER_DIR = ROOT / "bin" / "whisper.cpp"
 WHISPER_MODEL = ROOT / "models" / "whisper" / "ggml-base.bin"
+BANGLA_WHISPER_REPO = "Da4ThEdge/whisper-base-banglabridge"
+BANGLA_WHISPER_DIR = ROOT / "models" / "whisper" / "bangla"
 
 
 def llama_server_path():

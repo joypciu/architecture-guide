@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from huggingface_hub import hf_hub_download
+from huggingface_hub import hf_hub_download, snapshot_download
 
 from bot.agent import (
     DRAFT_FILE,
@@ -26,6 +26,8 @@ from bot.agent import (
     SPEECH_VOICE_FILE,
     TARGET_FILE,
     TARGET_REPO,
+    BANGLA_WHISPER_DIR,
+    BANGLA_WHISPER_REPO,
     llama_server_path,
 )
 
@@ -71,6 +73,13 @@ def main():
     fetch_weight(SPEECH_REPO, SPEECH_BACKBONE_FILE, SPEECH_DIR)
     fetch_weight(SPEECH_REPO, SPEECH_DECODER_FILE, SPEECH_DIR)
     fetch_weight(SPEECH_REPO, SPEECH_VOICE_FILE, SPEECH_DIR)
+    print(
+        snapshot_download(
+            BANGLA_WHISPER_REPO,
+            local_dir=str(BANGLA_WHISPER_DIR),
+            allow_patterns=["*.json", "*.txt", "model.safetensors", "*.model"],
+        )
+    )
     fetch_llama()
 
 

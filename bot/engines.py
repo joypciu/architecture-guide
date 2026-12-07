@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import atexit
 import array
+import audioop
 import base64
 import json
 import mimetypes
@@ -18,6 +19,8 @@ import wave
 from pathlib import Path
 
 from bot.agent import (
+    BANGLA_WHISPER_DIR,
+    BANGLA_WHISPER_REPO,
     OCR_MMPROJ,
     OCR_PATH,
     WHISPER_MODEL,
@@ -261,13 +264,80 @@ def _form_field(boundary, name, value):
     ).encode()
 
 
+_BANGLA_MODEL = None
+
+
+def pcm_f32_16k(wav_path: Path):
+    with wave.open(str(wav_path), "rb") as src:
+        channels = src.getnchannels()
+        width = src.getsampwidth()
+        rate = src.getframerate()
+        frames = src.readframes(src.getnframes())
+    if width != 2:
+        raise ValueError("Bangla speech expects a 16-bit wav.")
+    if channels > 1:
+        frames = audioop.tomono(frames, width, 0.5, 0.5)
+    if rate != 16000:
+        frames, _ = audioop.ratecv(frames, width, 1, rate, 16000, None)
+    samples = array.array("h")
+    samples.frombytes(frames)
+    return [sample / 32768.0 for sample in samples]
+
+
+def bangla_model():
+    """Bangla Whisper. It writes Bengali letters. Loaded once."""
+    global _BANGLA_MODEL
+    if _BANGLA_MODEL is None:
+        if not (BANGLA_WHISPER_DIR / "model.safetensors").is_file():
+            from huggingface_hub import snapshot_download
+
+            snapshot_download(
+                BANGLA_WHISPER_REPO,
+                local_dir=str(BANGLA_WHISPER_DIR),
+                allow_patterns=["*.json", "*.txt", "model.safetensors", "*.model"],
+            )
+        from transformers import WhisperForConditionalGeneration, WhisperProcessor
+
+        processor = WhisperProcessor.from_pretrained(BANGLA_WHISPER_DIR)
+        model = WhisperForConditionalGeneration.from_pretrained(BANGLA_WHISPER_DIR)
+        model.eval()
+        _BANGLA_MODEL = (processor, model)
+    return _BANGLA_MODEL
+
+
+def transcribe_bangla(wav_path: Path):
+    trimmed = trim_wav(wav_path)
+    try:
+        audio = pcm_f32_16k(trimmed)
+    finally:
+        if trimmed != wav_path:
+            trimmed.unlink(missing_ok=True)
+    processor, model = bangla_model()
+    import torch
+
+    features = processor(audio, sampling_rate=16000, return_tensors="pt").input_features
+    with torch.no_grad():
+        ids = model.generate(
+            features,
+            forced_decoder_ids=processor.get_decoder_prompt_ids(
+                language="bn", task="transcribe"
+            ),
+            max_new_tokens=128,
+        )
+    text = processor.batch_decode(ids, skip_special_tokens=True)[0]
+    return clean_transcript(text)
+
+
 def transcribe_wav(wav_path: Path, language="bn"):
     """Turn a wav into text. Silence is trimmed first. The model stays loaded.
 
     language is a Whisper code: bn for Bangla, en for English, or auto.
+    Bangla uses a model trained for Bengali script, not the English one.
     """
     if language not in ("bn", "en", "auto"):
         language = "bn"
+    if language == "bn":
+        return transcribe_bangla(wav_path)
     engine = whisper_engine()
     trimmed = trim_wav(wav_path)
     try:
@@ -276,13 +346,6 @@ def transcribe_wav(wav_path: Path, language="bn"):
         fields = _form_field(boundary, "temperature", "0") + _form_field(
             boundary, "language", language
         )
-        if language == "bn":
-            fields += _form_field(
-                boundary,
-                "prompt",
-                "নিচের কথা বাংলা হরফে লেখা। আমি বাংলায় কথা বলছি।",
-            )
-            fields += _form_field(boundary, "carry_initial_prompt", "true")
         chunk = (
             fields
             + (
@@ -308,12 +371,7 @@ def transcribe_wav(wav_path: Path, language="bn"):
     except json.JSONDecodeError:
         return clean_transcript(raw.decode("utf-8", errors="replace"))
     text = payload.get("text") or payload.get("result") or ""
-    text = clean_transcript(text)
-    if language == "bn":
-        from bot.bangla import to_bangla
-
-        text = to_bangla(text)
-    return text
+    return clean_transcript(text)
 
 
 def write_wav(audio: bytes, suffix=".wav"):
