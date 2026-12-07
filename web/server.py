@@ -82,10 +82,11 @@ class Handler(BaseHTTPRequestHandler):
         raw = self.rfile.read(length) if length else b""
         if path == "/api/transcribe":
             kind = self.headers.get("content-type", "")
+            language = self.headers.get("x-language", "bn")
             if kind.startswith("audio/"):
-                self._finish_transcribe(raw)
+                self._finish_transcribe(raw, language)
             else:
-                self._transcribe(raw)
+                self._transcribe(raw, language)
             return
         if path == "/api/ocr":
             kind = self.headers.get("content-type", "")
@@ -107,28 +108,31 @@ class Handler(BaseHTTPRequestHandler):
             return {}
         return json.loads(raw)
 
-    def _finish_transcribe(self, audio):
+    def _finish_transcribe(self, audio, language="bn"):
         try:
             if not audio:
                 self._json(400, {"ok": False, "text": "No audio."})
                 return
+            if language not in ("bn", "en", "auto"):
+                language = "bn"
             wav = write_wav(audio)
             try:
-                text = transcribe_wav(wav)
+                text = transcribe_wav(wav, language=language)
             finally:
                 wav.unlink(missing_ok=True)
-            self._json(200, {"ok": True, "text": text})
+            self._json(200, {"ok": True, "text": text, "language": language})
         except Exception as exc:
             self._json(500, {"ok": False, "text": str(exc)})
 
-    def _transcribe(self, raw):
+    def _transcribe(self, raw, language="bn"):
         try:
             payload = self._body(raw)
             audio = base64.b64decode(payload.get("wav_base64", ""))
+            language = payload.get("language") or language
         except Exception as exc:
             self._json(400, {"ok": False, "text": str(exc)})
             return
-        self._finish_transcribe(audio)
+        self._finish_transcribe(audio, language)
 
     def _finish_ocr(self, image, mime):
         try:

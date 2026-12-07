@@ -38,6 +38,22 @@ function showPanel(name) {
   });
 }
 
+let speechLanguage = sessionStorage.getItem("guide-lang") || "bn";
+
+document.querySelectorAll("#langs button").forEach((button) => {
+  button.classList.toggle("on", button.dataset.lang === speechLanguage);
+  button.addEventListener("click", () => {
+    speechLanguage = button.dataset.lang;
+    sessionStorage.setItem("guide-lang", speechLanguage);
+    document.querySelectorAll("#langs button").forEach((item) => {
+      item.classList.toggle("on", item === button);
+    });
+    $("record-state").textContent = speechLanguage === "bn"
+      ? "বাংলায় পুরো বাক্য বলুন, তারপর Stop চাপুন।"
+      : "Click once, talk in a full sentence, then click again.";
+  });
+});
+
 let recorder = null;
 let chunks = [];
 let recording = false;
@@ -161,7 +177,10 @@ async function sendAudio(blob) {
     const wav = await toWav(blob);
     const response = await fetch("/api/transcribe", {
       method: "POST",
-      headers: { "content-type": "audio/wav" },
+      headers: {
+        "content-type": "audio/wav",
+        "x-language": speechLanguage,
+      },
       body: wav,
     });
     const payload = await response.json();

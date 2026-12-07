@@ -181,7 +181,7 @@ def whisper_engine():
                 "-t",
                 "6",
                 "-l",
-                "en",
+                "auto",
                 "-nt",
                 "-mc",
                 "0",
@@ -253,18 +253,39 @@ def clean_transcript(text):
     return text
 
 
-def transcribe_wav(wav_path: Path):
-    """Turn a wav into text. Silence is trimmed first. The model stays loaded."""
+def _form_field(boundary, name, value):
+    return (
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="{name}"\r\n\r\n'
+        f"{value}\r\n"
+    ).encode()
+
+
+def transcribe_wav(wav_path: Path, language="bn"):
+    """Turn a wav into text. Silence is trimmed first. The model stays loaded.
+
+    language is a Whisper code: bn for Bangla, en for English, or auto.
+    """
+    if language not in ("bn", "en", "auto"):
+        language = "bn"
     engine = whisper_engine()
     trimmed = trim_wav(wav_path)
     try:
         audio = trimmed.read_bytes()
         boundary = "----guideboundary"
+        fields = _form_field(boundary, "temperature", "0") + _form_field(
+            boundary, "language", language
+        )
+        if language == "bn":
+            fields += _form_field(
+                boundary,
+                "prompt",
+                "নিচের কথা বাংলা হরফে লেখা। আমি বাংলায় কথা বলছি।",
+            )
+            fields += _form_field(boundary, "carry_initial_prompt", "true")
         chunk = (
-            (
-                f"--{boundary}\r\n"
-                'Content-Disposition: form-data; name="temperature"\r\n\r\n'
-                "0\r\n"
+            fields
+            + (
                 f"--{boundary}\r\n"
                 f'Content-Disposition: form-data; name="file"; filename="{trimmed.name}"\r\n'
                 "Content-Type: audio/wav\r\n\r\n"

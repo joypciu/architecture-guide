@@ -89,7 +89,7 @@ button, .quiet, .file { font: inherit; cursor: pointer; }
   padding: 8px 16px;
 }
 
-.tab.on { background: var(--ink); color: white; }
+.tab.on, #langs .quiet.on { background: var(--ink); color: white; }
 
 .panel { display: none; margin-top: 22px; }
 .panel.on { display: block; }
