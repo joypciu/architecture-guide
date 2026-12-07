@@ -75,6 +75,6 @@ def zonos_cli_path():
     matches = sorted((ROOT / "bin").rglob("zonos3-cli"))
     return matches[0] if matches else None
 
-MAX_NEW_TOKENS = 320
+MAX_NEW_TOKENS = 160
 MAX_STEPS = 6
 CONTEXT = 4096

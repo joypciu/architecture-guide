@@ -106,7 +106,9 @@ def ocr_engine():
                 "0",
                 "--no-mmproj-offload",
                 "-c",
-                "4096",
+                "2048",
+                "--image-max-tokens",
+                "256",
                 "-t",
                 "6",
                 "--jinja",
@@ -129,7 +131,7 @@ def read_image_text(image: Path):
     body = json.dumps(
         {
             "temperature": 0,
-            "max_tokens": 128,
+            "max_tokens": 64,
             "messages": [
                 {
                     "role": "user",

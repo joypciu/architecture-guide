@@ -377,7 +377,7 @@ $("image-file").addEventListener("change", () => {
 
 async function shrink(file) {
   const bitmap = await createImageBitmap(file);
-  const maxEdge = 1280;
+  const maxEdge = 768;
   const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
   const width = Math.max(1, Math.round(bitmap.width * scale));
   const height = Math.max(1, Math.round(bitmap.height * scale));

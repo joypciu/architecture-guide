@@ -268,12 +268,12 @@ class LlamaServer:
                 time.sleep(0.4)
         raise SystemExit("llama-server did not become ready. See logs/llama-server.log")
 
-    def chat(self, messages):
+    def chat(self, messages, max_tokens=None):
         body = json.dumps(
             {
                 "messages": messages,
                 "temperature": 0,
-                "max_tokens": MAX_NEW_TOKENS,
+                "max_tokens": max_tokens or MAX_NEW_TOKENS,
             }
         ).encode()
         request = urllib.request.Request(
@@ -315,8 +315,8 @@ def load_model():
     return _SERVER
 
 
-def complete(model, messages):
-    return model.chat(messages)
+def complete(model, messages, max_tokens=None):
+    return model.chat(messages, max_tokens or 120)
 
 
 _NO_TOOLS = re.compile(
@@ -410,13 +410,79 @@ def plain_answer(model, messages):
     return cleaned or text.strip()
 
 
+def _image_in_message(user_text):
+    match = re.search(
+        r"([\w./-]+\.(?:png|jpg|jpeg|webp|gif|bmp))",
+        user_text,
+        re.IGNORECASE,
+    )
+    return match.group(1) if match else ""
+
+
+def fast_answer(user_text, tools, ctx, glossary, called, status):
+    """Answer the common jobs from the tool result, with no extra model pass."""
+    image_path = _image_in_message(user_text)
+    if image_path and image_from_user(user_text, image_path, ctx) is not None:
+        status("Reading the image")
+        result = tools["read_image"]["run"]({"path": image_path}, ctx)
+        called.append("read_image")
+        text = str(result.get("text") or "").strip()
+        if result.get("ok"):
+            return f"The image says:\n{text}"
+        return text or "The image could not be read."
+
+    lowered = user_text.lower()
+    if re.search(r"how are you built|architecture tour|name the real files|file map", lowered):
+        status("Reading the file map")
+        result = tools["map_architecture"]["run"]({}, ctx)
+        called.append("map_architecture")
+        lines = [f"- `{item['path']}` — {item['job']}" for item in result["files"]]
+        return "These are the real files:\n\n" + "\n".join(lines)
+
+    if re.search(r"workspace|what file is copied|session seed", lowered):
+        status("Reading the session file")
+        result = tools["read_seed"]["run"]({}, ctx)
+        called.append("read_seed")
+        if result.get("found"):
+            return (
+                "A new session gets a copy of "
+                f"`bot/sandbox/workspace/START-HERE.md`.\n\n{result.get('text', '').strip()}"
+            )
+        return "The session seed file was not found."
+
+    word = re.search(
+        r"\b(?:define(?: the word)?|what is|what does)\s+(?:a |the )?(skill|tool|hook|subagent|sandbox|instruction)s?\b",
+        lowered,
+    )
+    if word and "bot/" not in lowered:
+        term = word.group(1)
+        status("Looking up the word")
+        result = glossary.request(
+            {"method": "tools/call", "arguments": {"term": term}}
+        )
+        called.append("define_term")
+        return str(result.get("text") or "").strip()
+
+    spoken = re.search(
+        r"(?:speak|read)(?: this sentence)? aloud:\s*(.+)",
+        user_text,
+        re.IGNORECASE | re.DOTALL,
+    )
+    if spoken:
+        sentence = spoken.group(1).strip().strip('"')
+        status("Making speech")
+        result = tools["speak"]["run"]({"text": sentence}, ctx)
+        called.append("speak")
+        if result.get("ok"):
+            return f"Spoken. The wav is at {result.get('path')}."
+        return str(result.get("text") or "Speech failed.")
+    return ""
+
+
 def run_turn(user_text, model=None, on_status=None, history=None):
     def status(text):
         if on_status is not None:
             on_status(text)
-
-    if model is None:
-        model = load_model()
 
     tools = load_tools()
     skills = skill_catalog()
@@ -439,11 +505,16 @@ def run_turn(user_text, model=None, on_status=None, history=None):
     final = ""
 
     try:
-        if wants_plain_answer(user_text):
+        final = fast_answer(user_text, tools, ctx, glossary, called, status)
+        if not final and wants_plain_answer(user_text):
             status("Answering from this conversation")
+            if model is None:
+                model = load_model()
             final = plain_answer(model, messages)
-        else:
+        elif not final:
             status("Thinking")
+            if model is None:
+                model = load_model()
         if not final:
             for _ in range(MAX_STEPS):
                 raw = complete(model, messages)
