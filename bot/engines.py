@@ -308,7 +308,12 @@ def transcribe_wav(wav_path: Path, language="bn"):
     except json.JSONDecodeError:
         return clean_transcript(raw.decode("utf-8", errors="replace"))
     text = payload.get("text") or payload.get("result") or ""
-    return clean_transcript(text)
+    text = clean_transcript(text)
+    if language == "bn":
+        from bot.bangla import to_bangla
+
+        text = to_bangla(text)
+    return text
 
 
 def write_wav(audio: bytes, suffix=".wav"):
