@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Guide</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <p class="mark">Guide</p>
+      <p class="sub">Talk, chat, and read images on this computer.</p>
+    </div>
+    <div id="ready" class="chips" aria-live="polite">
+      <span class="chip" data-key="speech">Speech</span>
+      <span class="chip" data-key="ocr">Image</span>
+      <span class="chip" data-key="chat">Chat</span>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab on" data-panel="speech" type="button">Speech</button>
+    <button class="tab" data-panel="chat" type="button">Chat</button>
+    <button class="tab" data-panel="image" type="button">Image</button>
+  </nav>
+
+  <main>
+    <section id="speech" class="panel on">
+      <div class="stage">
+        <button id="record" class="record" type="button" aria-pressed="false">
+          <span class="record-label">Start</span>
+        </button>
+        <div class="meter" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
+        <p id="record-state" class="hint">Click once, talk in a full sentence, then click again.</p>
+        <p id="record-time" class="time">0:00</p>
+      </div>
+      <article class="sheet">
+        <p id="transcript" class="transcript empty">Your words will land here.</p>
+      </article>
+      <div class="row">
+        <button id="copy" class="quiet" type="button">Copy</button>
+        <button id="ask-speech" class="quiet" type="button">Ask in chat</button>
+        <button id="aloud" class="quiet" type="button">Read aloud</button>
+        <button id="clear-speech" class="quiet" type="button">Clear</button>
+        <label class="quiet file">
+          Upload audio
+          <input id="audio-file" type="file" accept="audio/*,.wav,.mp3,.m4a,.webm">
+        </label>
+      </div>
+      <audio id="player" controls hidden></audio>
+    </section>
+
+    <section id="chat" class="panel">
+      <div class="row tight">
+        <button id="new-chat" class="quiet" type="button">New chat</button>
+        <span id="chat-meta" class="hint"></span>
+      </div>
+      <div id="thread" class="thread">
+        <div id="suggestions" class="suggestions">
+          <button type="button" data-prompt="How are you built?">How are you built?</button>
+          <button type="button" data-prompt="What does a hook do?">What does a hook do?</button>
+          <button type="button" data-prompt="What is in the session workspace?">Session workspace</button>
+        </div>
+      </div>
+      <form id="chat-form" class="composer">
+        <textarea id="chat-input" rows="2" placeholder="Ask a follow-up. Enter sends."></textarea>
+        <button id="send" type="submit">Send</button>
+      </form>
+    </section>
+
+    <section id="image" class="panel">
+      <label id="drop" class="drop">
+        <span id="drop-label">Drop an image, or choose a file</span>
+        <input id="image-file" type="file" accept="image/*">
+      </label>
+      <img id="preview" class="preview" alt="" hidden>
+      <article class="sheet">
+        <p id="image-text" class="transcript empty">The words in the picture will show here.</p>
+      </article>
+      <div class="row">
+        <button id="copy-image" class="quiet" type="button">Copy text</button>
+        <button id="ask-image" class="quiet" type="button">Ask in chat</button>
+      </div>
+    </section>
+  </main>
+  <p id="toast" class="toast" role="status" hidden></p>
+  <script src="/app.js"></script>
+</body>
+</html>

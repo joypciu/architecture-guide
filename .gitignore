@@ -1,0 +1,8 @@
+.venv/
+bin/
+models/
+sessions/
+logs/
+__pycache__/
+*.pyc
+.DS_Store
