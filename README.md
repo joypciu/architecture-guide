@@ -1,5 +1,11 @@
 # Architecture Guide
 
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white) ![llama.cpp](https://img.shields.io/badge/llama.cpp-CPU%20only-0e7490) ![Model](https://img.shields.io/badge/MiniCPM5--2B-Q4%20GGUF-334155)
+
+**Every piece of a hosted agent, small enough to read in one sitting, running on your own CPU.**
+
+Instructions, an on-demand skill, JSON tools, a second tool process over stdio, a subagent, an observe-only hook, and a sandbox seed: the same parts production agents use, each in one short file, with a smoke test and an end-to-end check.
+
 A small agent you can read from top to bottom. It answers questions about its own files. The model that writes is [MiniCPM5-2B Q4](https://huggingface.co/openbmb/MiniCPM5-2B-GGUF). [MiniCPM5-2B-DSpark](https://huggingface.co/openbmb/MiniCPM5-2B-DSpark-GGUF) is the draft file llama.cpp uses beside it. Both files land in `models/minicpm5/`.
 
 The layout uses the same ideas as a hosted agent: an always-on prompt, a skill that loads on demand, tools that return JSON, a child prompt, an observe-only log, and a seed file for each session.
@@ -71,4 +77,4 @@ Then go to http://127.0.0.1:8787. Speech uses Whisper and stays loaded, so a lat
 
 The file map in `map_architecture` is the accurate list. The model writes the sentences. On a tour it calls that tool, then answers in its own words. Open `logs/<session>.jsonl` to see each action.
 
-Hosted Agent SDK runs Cursor models only. This folder keeps the same pieces (instructions, skill, tools, stdio tool process, subagent, hook, sandbox seed, smoke check) and runs these Hugging Face weights on your machine.
+The same pieces a hosted agent SDK gives you (instructions, skill, tools, stdio tool process, subagent, hook, sandbox seed, smoke check), running open Hugging Face weights on your machine.
